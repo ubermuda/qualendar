@@ -6,7 +6,7 @@
     "format:check": "prettier --check web/*.jsx web/*.mjs web/app.css browser.cjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.60.0",
-    "prettier": "3.8.3"
+    "@playwright/test": "1.66.1",
+    "prettier": "3.10.3"
   }
 }
