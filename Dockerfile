@@ -18,7 +18,7 @@ COPY test_http.py test_household.py ./
 COPY test_compatible.py ./
 RUN python test_http.py && python test_household.py && python test_compatible.py
 
-FROM alpine:3.23
+FROM alpine:3.25
 RUN apk add --no-cache libcurl ca-certificates libsodium sqlite-libs libical tzdata libexpat && mkdir /data && chown 65532:65532 /data
 COPY --from=build /src/zig-out/bin/qualendar /usr/local/bin/qualendar
 USER 65532:65532
