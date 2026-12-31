@@ -66,7 +66,7 @@ image lines in the `qualendar` service with the following line, then run
 `docker compose up --wait` without `--build`.
 
 ```yaml
-    image: ghcr.io/ubermuda/qualendar:1.0.0
+    image: ghcr.io/ubermuda/qualendar/server:1.0.1
 ```
 
 ### Configuration
