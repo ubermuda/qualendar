@@ -1,7 +1,7 @@
 FROM python:3.13-alpine3.23 AS tools
 RUN apk add --no-cache curl-dev libsodium-dev sqlite-dev libical-dev tzdata expat-dev musl-dev pkgconf && pip install --no-cache-dir ziglang==0.15.2
 WORKDIR /src
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
