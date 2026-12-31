@@ -15,8 +15,8 @@ COPY --from=web /src/src/dist/ src/dist/
 # Target the architecture baseline, not the builder's CPU (e.g. Rosetta).
 RUN python -m ziglang build test -Dcpu=baseline && python -m ziglang build -Dcpu=baseline -Doptimize=ReleaseSafe
 COPY test_http.py test_household.py ./
-COPY migration/import.py migration/test_compatible.py migration/
-RUN python test_http.py && python test_household.py && python migration/test_compatible.py
+COPY test_compatible.py ./
+RUN python test_http.py && python test_household.py && python test_compatible.py
 
 FROM alpine:3.23
 RUN apk add --no-cache libcurl ca-certificates libsodium sqlite-libs libical tzdata libexpat && mkdir /data && chown 65532:65532 /data

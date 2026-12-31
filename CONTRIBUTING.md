@@ -11,8 +11,8 @@ out of issues and logs. Report security concerns [privately](SECURITY.md).
 1. Start a branch from main. Follow [the local setup](README.md#local-start)
    with an empty volume. Keep your production data separate.
 2. Add a regression test for the behaviour you change. The Docker build runs
-   unit tests, CalDAV HTTP tests, household flows and the legacy access importer.
-3. Run the [relevant client and migration checks](README.md#build-and-verify).
+   unit tests, CalDAV HTTP tests, household flows and credential compatibility.
+3. Run the [relevant client and storage checks](README.md#build-and-verify).
    For UI work, read [the design guide](DESIGN.md), check desktop and mobile
    layouts, and test keyboard navigation and reduced motion.
 4. In the pull request, explain the user-visible change, how you tested it

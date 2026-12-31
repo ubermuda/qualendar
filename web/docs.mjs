@@ -59,7 +59,7 @@ docker compose up --force-recreate --wait</pre>
 <pre>file="calendar-$(date +%Y%m%d-%H%M%S).db"
 docker compose exec -T qualendar qualendar backup "/data/$file"
 docker compose cp "qualendar:/data/$file" .</pre>
-<p>See the <a href="${repo}#readme">server guide</a> for recovery, SMTP settings and the offline PostgreSQL importer.</p>`,
+<p>See the <a href="${repo}#readme">server guide</a> for backup, recovery and SMTP settings.</p>`,
     ],
     [
         'docs/architecture',
@@ -86,8 +86,7 @@ docker compose cp "qualendar:/data/$file" .</pre>
         `
 <h2>Report a problem</h2><p>Include your client version, operating system, time zone and the steps that triggered the problem. Replace real events with a fictional example. Remove credentials, subscription URLs, invite links and personal data before <a href="${repo}/issues">opening an issue</a>.</p>
 <h2>Test a change</h2><p>From the repository root, build the image to run Zig and HTTP tests. The Thunderbird check uses a disposable profile.</p><pre>docker build -t qualendar:household .
-sh interop/check.sh
-python3 migration/test.py</pre><p>Include a regression test with your change. For recurrence bugs, show which occurrences should fall inside the requested time window.</p>`,
+sh interop/check.sh</pre><p>Include a regression test with your change. For recurrence bugs, show which occurrences should fall inside the requested time window.</p>`,
     ],
     [
         'privacy',

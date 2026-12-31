@@ -1,4 +1,4 @@
-"""Exercise the opt-in PHP migration against a local Zig binary, without live secrets."""
+"""Exercise existing accounts, device grants and sync state in a disposable SQLite database."""
 import base64
 import hashlib
 import hmac
@@ -25,18 +25,8 @@ home = f"/caldav/calendars/{principal}/"
 collection = home + calendar + "/"
 event = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:item\r\nDTSTART:20280101T120000Z\r\nSUMMARY:Test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 tag = "0123456789abcdef" * 2
-# Generated with PHP password_hash("A test credential!", PASSWORD_BCRYPT, ["cost"=>5]).
+# bcrypt 2y fixture for "A test credential!"
 bcrypt = "$2y$05$wiGQhfM97x12bcWw2351EOz2hDQFl58nuJuFvHbCUAB4Lympy1.jS"
-rows = [
-    ["version", 3], ["calendar", calendar, "Family", 6],
-    ["user", "alex", None, "Alex & Sam", "alex@example.org", True, True, principal, bcrypt, False],
-    ["member", calendar, "alex", "admin", False, True, hashlib.sha256(token.encode()).hexdigest(), calendar],
-    ["device", device, "alex", "Tablet", digest, None],
-    ["change", calendar, "item@client.ics", 4, event, "item", tag, 2],
-    ["change", calendar, "gone.ics", 5, None, None, None, 3],
-    ["counts", 1, 1, 1, 1, 1, 1, 2],
-]
-stream = "".join(json.dumps(row) + "\n" for row in rows).encode()
 
 
 def request(method, path, status, body="", **headers):
@@ -63,10 +53,23 @@ def sync(number, status=207):
 
 with tempfile.TemporaryDirectory() as temp:
     path = Path(temp) / "compatible.db"
-    cmd = [sys.executable, str(here / "import.py")]
-    assert subprocess.run(cmd + [str(path)], input=stream, stderr=subprocess.DEVNULL).returncode
-    assert not path.exists()
-    subprocess.run(cmd + ["--preserve-access", str(path)], input=stream, check=True)
+    with sqlite3.connect(path) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        for schema in ("schema", "households", "accounts", "pairing", "legacy"):
+            db.executescript((here / "src" / (schema + ".sql")).read_text())
+        db.execute("DELETE FROM calendars WHERE id='home'")
+        db.execute("INSERT INTO calendars VALUES (?, 'Family', '#4078D0')", (calendar,))
+        db.execute("INSERT INTO legacy_sync VALUES (?, 6)", (calendar,))
+        db.execute("""INSERT INTO users(login,password,display,email,verified,admin,dav_uuid)
+                      VALUES ('alex',?,'Alex & Sam','alex@example.org',1,1,?)""", (bcrypt, principal))
+        db.execute("""INSERT INTO members(calendar,login,role,feed,notify)
+                      VALUES (?,'alex','owner',?,1)""", (calendar, hashlib.sha256(token.encode()).hexdigest()))
+        db.execute("INSERT INTO devices(id,login,label,hash) VALUES (?,'alex','Tablet',?)",
+                   (device, "php:" + digest))
+        db.execute("INSERT INTO events VALUES (?,'item@client.ics',4,?,'item',?)",
+                   (calendar, event, f'"{tag}"'))
+        db.execute("INSERT INTO events VALUES (?,'gone.ics',5,NULL,NULL,NULL)", (calendar,))
+    db.close()
     missing = subprocess.run([binary], env={"QUALENDAR_DB": str(path), "QUALENDAR_PORT": "0"},
                              capture_output=True, timeout=5)
     assert missing.returncode and b"MissingLegacyAppSecret" in missing.stderr
@@ -124,4 +127,4 @@ with tempfile.TemporaryDirectory() as temp:
         finally:
             proc.terminate()
             proc.wait(timeout=5)
-print("PHP login, device, discovery, feed, ETag, sync, access and revocation checks passed")
+print("Account login, device, discovery, feed, ETag, sync, access and revocation checks passed")

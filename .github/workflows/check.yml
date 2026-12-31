@@ -35,9 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Build and test Zig, HTTP, sharing, SMTP and PHP credentials
+      - name: Build and test Zig, HTTP, sharing, SMTP and account access
         run: docker build -t qualendar:household .
-      - run: python3 migration/test.py
       - if: runner.arch == 'ARM64'
         run: python3 verify_arm64.py
       - if: runner.arch == 'X64'

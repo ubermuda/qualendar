@@ -24,7 +24,7 @@ pub fn passwordHash(a: Allocator, password: Bytes) !Bytes {
 pub fn verify(a: Allocator, db: Store, login: Bytes, password: Bytes) !void {
     const hash = try db.value(a, "SELECT password FROM users WHERE login=? AND (password LIKE '$argon2id$%' OR (verified=1 AND password LIKE '$2y$%'))", &.{login}) orelse return error.Unauthorized;
     if (std.mem.startsWith(u8, hash, "$2y$")) {
-        // PHP's corrected bcrypt variant uses the same encoding as 2b.
+        // The 2y bcrypt variant uses the same encoding as 2b.
         if (hash.len != 60 or std.mem.indexOfScalar(u8, password, 0) != null) return error.Unauthorized;
         var encoded = hash[0..60].*;
         encoded[2] = 'b';
