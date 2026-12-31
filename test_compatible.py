@@ -1,5 +1,6 @@
 """Exercise existing accounts, device grants and sync state in a disposable SQLite database."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import http.client
@@ -69,6 +70,8 @@ with tempfile.TemporaryDirectory() as temp:
         db.execute("INSERT INTO events VALUES (?,'item@client.ics',4,?,'item',?)",
                    (calendar, event, f'"{tag}"'))
         db.execute("INSERT INTO events VALUES (?,'gone.ics',5,NULL,NULL,NULL)", (calendar,))
+        db.execute("INSERT INTO users(login,password,verified) VALUES ('sam',?,1)",
+                   ("$2y$05$KTa702ceJ3vlr3eccLthiuujB3dDyCntBtWiLj74PBpFtS6WqSUm6",))
     db.close()
     missing = subprocess.run([binary], env={"QUALENDAR_DB": str(path), "QUALENDAR_PORT": "0"},
                              capture_output=True, timeout=5)
@@ -83,6 +86,14 @@ with tempfile.TemporaryDirectory() as temp:
             url = collection + "item@client.ics"
             request("GET", url, 401, Authorization=basic("alex@wrong.example", password))
             request("GET", url, 401, Authorization=basic("alex@qualendar.app", password + "x"))
+            request("GET", url, 401, Authorization=basic("sam@qualendar.app", password))
+            with sqlite3.connect(path) as db:
+                assert db.execute("SELECT hash,last_used FROM devices").fetchone() == ("php:" + digest, None)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(lambda _: request("GET", url, 200, **auth), range(8)))
+            with sqlite3.connect(path) as db:
+                assert db.execute("SELECT id,label,login,hash,last_used IS NOT NULL FROM devices").fetchall() == [
+                    (device, "Tablet", "alex", hashlib.sha256(password.encode()).hexdigest(), 1)]
             request("GET", url.replace(principal, str(uuid4())), 404, **auth)
             discovery = request("PROPFIND", "/caldav/", 207, Depth="0", **auth)[0]
             assert f"/caldav/principals/{principal}/".encode() in discovery
@@ -92,6 +103,7 @@ with tempfile.TemporaryDirectory() as temp:
             data, headers = request("GET", url, 200, **auth)
             assert data == event.encode() and headers["ETag"] == f'"{tag}"'
             request("GET", url, 304, **auth, **{"If-None-Match": headers["ETag"]})
+            assert f"urn:qualendar:sync:{calendar}:6".encode() in sync(6)
             assert tag.encode() in sync(3) and b"gone.ics" in sync(4)
             assert b"item@client" not in sync(4) and b"gone.ics" not in sync(6)
             sync(7, 403)
@@ -105,6 +117,10 @@ with tempfile.TemporaryDirectory() as temp:
             fields = {"login": "Alex@example.org", "password": "A test credential!"}
             custom = {"X-Qualendar": "1"}
             request("POST", "/api/login", 401, json.dumps(dict(fields, password="wrong")), **custom)
+            with sqlite3.connect(path) as db:
+                assert db.execute("SELECT password FROM users WHERE login='alex'").fetchone()[0] == bcrypt
+            short = json.dumps({"login": "sam", "password": "short-test"})
+            request("POST", "/api/login", 200, short, **custom)
             _, headers = request("POST", "/api/login", 200, json.dumps(fields), **custom)
             custom["Cookie"] = headers["Set-Cookie"].split(";")[0]
             state = json.loads(request("GET", "/api/state", 200, **custom)[0])
@@ -114,12 +130,30 @@ with tempfile.TemporaryDirectory() as temp:
                 request("GET", url, 200, Authorization=basic(user, key))
             request("GET", url, 401, Authorization=basic("alex@wrong.example", key))
             with sqlite3.connect(path) as db:
-                assert db.execute("SELECT password FROM users").fetchone()[0].startswith("$argon2id$")
+                assert db.execute("SELECT count(*) FROM users WHERE password LIKE '$argon2id$%'").fetchone()[0] == 2
+                assert db.execute("SELECT legacy_etag FROM events WHERE uid='item'").fetchone() == (None,)
                 db.execute("UPDATE members SET blocked=1")
             request("GET", feed, 404)
             request("GET", url, 404, **auth)
             with sqlite3.connect(path) as db:
                 db.execute("UPDATE members SET blocked=0")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+
+    # The key can be retired once every old device has synced or been revoked.
+    del env["QUALENDAR_LEGACY_APP_SECRET"]
+    with subprocess.Popen([binary], env=env, stderr=subprocess.PIPE) as proc:
+        try:
+            port = int(re.search(rb"127.0.0.1:(\d+)", proc.stderr.readline())[1])
+            request("GET", url, 200, **auth)
+            request("GET", url, 200, Authorization=basic("alex@qualendar.app", key))
+            request("GET", url, 401, Authorization=basic("alex@wrong.example", password))
+            assert b"UID:item" in request("GET", feed, 200)[0]
+            assert b"item@client" in sync(6)
+            state = json.loads(request("GET", "/api/state", 200, **custom)[0])
+            assert state["davUsername"] == "alex@qualendar.app" and state["principal"] == principal
+            request("POST", "/api/login", 200, short, **{"X-Qualendar": "1"})
             request("POST", "/api/revoke-device", 200, json.dumps({"id": device}), **custom)
             request("GET", url, 401, **auth)
             request("POST", "/api/revoke-feed", 200, json.dumps({"calendar": calendar}), **custom)

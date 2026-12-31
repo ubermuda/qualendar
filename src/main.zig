@@ -17,8 +17,10 @@ fn configureLegacy(db: Store) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    if (try db.value(a, "SELECT 1 FROM users WHERE dav_uuid IS NOT NULL LIMIT 1", &.{}) != null)
+    const uuidHomes = try db.value(a, "SELECT 1 FROM users WHERE dav_uuid IS NOT NULL LIMIT 1", &.{}) != null;
+    if (uuidHomes)
         challenge = "Basic realm=\"sabre/dav\", charset=\"UTF-8\"";
+    auth.qualified_names = uuidHomes or std.posix.getenv("QUALENDAR_LEGACY_APP_SECRET") != null;
     if ((std.posix.getenv("QUALENDAR_LEGACY_APP_SECRET") orelse "").len == 0 and
         try db.value(a, "SELECT 1 FROM devices WHERE hash GLOB 'php:*' LIMIT 1", &.{}) != null)
         return error.MissingLegacyAppSecret;
