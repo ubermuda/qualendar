@@ -1,4 +1,4 @@
-FROM python:3.13-alpine3.23 AS tools
+FROM python:3.15-alpine3.23 AS tools
 RUN apk add --no-cache curl-dev libsodium-dev sqlite-dev libical-dev tzdata expat-dev musl-dev pkgconf && pip install --no-cache-dir ziglang==0.15.2
 WORKDIR /src
 FROM node:24-alpine AS web
