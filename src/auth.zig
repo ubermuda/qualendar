@@ -17,6 +17,10 @@ pub fn digest(a: Allocator, input: Bytes) !Bytes {
 }
 pub fn passwordHash(a: Allocator, password: Bytes) !Bytes {
     if (password.len < 12 or password.len > 256) return error.Invalid;
+    return argonHash(a, password);
+}
+// Rehashing an already verified credential is independent of new password policy.
+fn argonHash(a: Allocator, password: Bytes) !Bytes {
     var out: [sodium.crypto_pwhash_STRBYTES]u8 = undefined;
     if (sodium.crypto_pwhash_str_alg(&out, password.ptr, password.len, 3, 19 * 1024 * 1024, sodium.crypto_pwhash_ALG_ARGON2ID13) != 0) return error.Hash;
     return try a.dupe(u8, std.mem.sliceTo(&out, 0));
@@ -30,8 +34,8 @@ pub fn verify(a: Allocator, db: Store, login: Bytes, password: Bytes) !void {
         encoded[2] = 'b';
         std.crypto.pwhash.bcrypt.strVerify(&encoded, password, .{ .silently_truncate_password = true }) catch return error.Unauthorized;
         // Never bind a truncated password's unverified suffix to the account.
-        if (password.len >= 12 and password.len < 72)
-            try db.execute("UPDATE users SET password=? WHERE login=? AND password=?", &.{ try passwordHash(a, password), login, hash });
+        if (password.len > 0 and password.len < 72)
+            try db.execute("UPDATE users SET password=? WHERE login=? AND password=?", &.{ try argonHash(a, password), login, hash });
         return;
     }
     if (sodium.crypto_pwhash_str_verify(try a.dupeZ(u8, hash), password.ptr, password.len) != 0) return error.Unauthorized;
@@ -83,8 +87,10 @@ pub fn initialize(db: Store) !void {
     try db.exec("COMMIT");
 }
 pub const Device = struct { login: Bytes, hash: Bytes };
+// Configured once before workers start. Account names outlive the migration key.
+pub var qualified_names = false;
 pub fn davUsername(a: Allocator, login: Bytes) !Bytes {
-    if (std.posix.getenv("QUALENDAR_LEGACY_APP_SECRET") == null) return login;
+    if (!qualified_names) return login;
     return std.fmt.allocPrint(a, "{s}@qualendar.app", .{login});
 }
 
@@ -96,20 +102,32 @@ pub fn principal(a: Allocator, db: Store, header: Bytes) !?Device {
     const colon = std.mem.indexOfScalar(u8, decoded, ':') orelse return null;
     const password = decoded[colon + 1 ..];
     const username = decoded[0..colon];
-    var legacy: Bytes = "";
-    var account: Bytes = username;
-    if (std.mem.indexOfScalar(u8, username, '@')) |at| {
+    const at = std.mem.indexOfScalar(u8, username, '@');
+    const login = if (at) |i| blk: {
+        if (!qualified_names or !std.ascii.eqlIgnoreCase(username[i..], "@qualendar.app")) return null;
+        break :blk try std.ascii.allocLowerString(a, username[0..i]);
+    } else username;
+    const current = try digest(a, password);
+    const lookupCurrent = "SELECT hash FROM devices WHERE login=? AND hash=?";
+    const hash = try db.value(a, lookupCurrent, &.{ login, current }) orelse blk: {
+        if (at == null) return null;
         const key = std.posix.getenv("QUALENDAR_LEGACY_APP_SECRET") orelse return null;
-        if (key.len == 0 or !std.ascii.eqlIgnoreCase(username[at..], "@qualendar.app")) return null;
-        account = try std.ascii.allocLowerString(a, username[0..at]);
+        if (key.len == 0) return null;
         const Hmac = std.crypto.auth.hmac.sha2.HmacSha256;
         var mac: [Hmac.mac_length]u8 = undefined;
         Hmac.create(&mac, password, key);
-        legacy = try std.fmt.allocPrint(a, "php:{s}", .{std.fmt.bytesToHex(mac, .lower)});
-    }
-    // The username format is independent of when the device password was issued.
-    const hash = try db.value(a, "SELECT hash FROM devices WHERE login=? AND (hash=? OR (hash=? AND hash<>''))", &.{ account, try digest(a, password), legacy }) orelse return null;
-    const login = account;
+        const old = try std.fmt.allocPrint(a, "php:{s}", .{std.fmt.bytesToHex(mac, .lower)});
+        // A concurrent first request may already have upgraded this device.
+        const lookup = "SELECT hash FROM devices WHERE login=? AND hash IN (?,?)";
+        const matched = try db.value(a, lookup, &.{ login, current, old }) orelse return null;
+        if (eq(matched, old)) {
+            // Never recreate a revoked device or overwrite a rotated password.
+            // If the digest is already in use, retain the original grant.
+            try db.execute("UPDATE OR IGNORE devices SET hash=?,last_used=unixepoch() WHERE login=? AND hash=?", &.{ current, login, old });
+            break :blk try db.value(a, lookup, &.{ login, current, old }) orelse return null;
+        }
+        break :blk matched;
+    };
     if (try db.value(a, "SELECT 1 FROM devices WHERE hash=? AND (last_used IS NULL OR last_used<unixepoch()-86400)", &.{hash}) != null)
         db.execute("UPDATE devices SET last_used=unixepoch() WHERE hash=? AND (last_used IS NULL OR last_used<unixepoch()-86400)", &.{hash}) catch {};
     return .{ .login = login, .hash = hash };
