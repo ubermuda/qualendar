@@ -1,0 +1,27 @@
+.tools/
+.zig-cache/
+zig-out/
+*.db*
+web/node_modules/
+src/dist/
+
+/node_modules/
+/docs/
+/.idea/
+/.serena/
+/.claude/
+/.superpowers/
+.DS_Store
+__pycache__/
+
+# Keep local deployment credentials and exported calendars out of Git.
+.env
+.env.*
+*.env
+*.age
+*.key
+*.pem
+*.sqlite*
+*.dump
+*.ics
+/backups/

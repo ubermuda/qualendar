@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fredoka": "^6.0.0",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "lucide-preact": "^1.96.0",
+    "preact": "^11.3.0",
+    "qrcode": "^1.5.4"
+  }
+}

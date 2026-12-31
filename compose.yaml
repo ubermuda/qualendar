@@ -1,0 +1,35 @@
+name: qualendar-zig
+services:
+  qualendar:
+    build: .
+    image: qualendar:household
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QUALENDAR_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    environment:
+      - QUALENDAR_PASSWORD
+      - QUALENDAR_SETUP_KEY
+      - QUALENDAR_SECURE_COOKIE
+      - QUALENDAR_URL
+      - QUALENDAR_SMTP_URL
+      - QUALENDAR_SMTP_ONLY_TO
+      - QUALENDAR_SMTP_USER
+      - QUALENDAR_SMTP_PASSWORD
+      - QUALENDAR_FROM
+      - QUALENDAR_SIGNUP
+      - QUALENDAR_USER_QUOTA_BYTES
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+    read_only: true
+    mem_limit: 64m
+    memswap_limit: 64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  data:

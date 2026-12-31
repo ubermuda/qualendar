@@ -1,0 +1,12 @@
+{
+  "name": "qualendar-checks",
+  "private": true,
+  "scripts": {
+    "test": "node browser.cjs",
+    "format:check": "prettier --check web/*.jsx web/*.mjs web/app.css browser.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0",
+    "prettier": "3.8.3"
+  }
+}
