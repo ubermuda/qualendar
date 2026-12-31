@@ -13,7 +13,4 @@
 web/node_modules/
 !test_household.py
 src/dist/
-
-!migration/
-!migration/import.py
-!migration/test_compatible.py
+!test_compatible.py

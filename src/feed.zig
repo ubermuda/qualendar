@@ -17,7 +17,7 @@ pub fn serve(a: std.mem.Allocator, db: Store, req: *Request, path: Bytes) !void 
     const suffix = "/calendar.ics";
     if ((req.head.method != .GET and req.head.method != .HEAD) or !std.mem.endsWith(u8, path, suffix) or path.len <= prefix.len + suffix.len) return denied(req);
     const token = path[prefix.len .. path.len - suffix.len];
-    // PHP issued 16 random bytes as unpadded base64url. Zig issues 24 bytes as hex.
+    // Accept both 16-byte base64url tokens and 24-byte hex tokens.
     if (token.len != 22 and token.len != 48) return denied(req);
     const id = try db.value(a, "SELECT calendar FROM members WHERE feed=? AND blocked=0", &.{try auth.digest(a, token)}) orelse return denied(req);
     if (req.head.method == .HEAD) {

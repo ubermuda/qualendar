@@ -5,7 +5,7 @@ you already have. Qualendar is a self-hosted CalDAV server written in Zig.
 A small Preact interface handles invitations, permissions and devices.
 Your events live in SQLite on your own disk.
 
-[Hosted service](https://qualendar.app) · [Client setup](https://qualendar.app/docs) · [Self-hosting](#local-start) · [PHP migration](migration/README.md) · [Contributing](CONTRIBUTING.md)
+[Hosted service](https://qualendar.app) · [Client setup](https://qualendar.app/docs) · [Self-hosting](#local-start) · [Contributing](CONTRIBUTING.md)
 
 <p>
   <img src="screenshots/home.png" width="72%" alt="Desktop view of a family calendar with two members and sharing controls">
@@ -159,8 +159,18 @@ docker compose cp "qualendar:/data/$name" "./$name"
 
 The snapshot includes account hashes, sessions and device grants. To verify
 or restore it, place a copy named `qualendar.db` in a fresh local directory
-writable by UID 65532 and use the isolated run command in the migration
-guide. Keep the original volume untouched until the replacement is verified.
+writable by UID 65532. Run a separate instance with the same image as the
+original. Replace the directory below with the absolute path to the copy.
+
+```sh
+docker run --rm --name qualendar-restore --read-only \
+  -p 127.0.0.1:8090:8080 -v /absolute/path/to/copy:/data \
+  "$(docker compose images -q qualendar)"
+```
+
+Sign in at [the local recovery instance](http://127.0.0.1:8090) and check
+the calendars and memberships. Stop it with Ctrl+C. Keep the original volume
+untouched until the replacement is verified.
 Avoid mixing an older snapshot with an existing WAL or SHM file.
 
 To reset a web account from the host, set `QUALENDAR_NEW_PASSWORD` in the
@@ -174,8 +184,7 @@ unset QUALENDAR_NEW_PASSWORD
 This revokes the user's sessions, device credentials and feeds. Managed
 accounts have no web password.
 
-The original one-calendar Zig prototype upgrades automatically. Back it up
-first. For PHP data, see [the offline PostgreSQL importer](migration/README.md).
+Back up the database before upgrading. The server applies SQLite schema changes at startup.
 
 ## Build and verify
 
@@ -186,7 +195,6 @@ upgrade, and multi-user authorization and concurrency tests.
 docker build -t qualendar:household .
 sh interop/check.sh
 python3 measure.py
-python3 migration/test.py
 npm ci
 npx playwright install chromium
 node browser.cjs
